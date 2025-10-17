@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Good Night, Bhaghyashri! ❤️</title>
+    <style>
+        /* -------------------
+           Global Styles 
+        ------------------- */
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #0d1a2f; 
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            user-select: none; 
+            touch-action: none; 
+        }
+
+        /* -------------------
+           Card Container (The main view)
+        ------------------- */
+        .card-container {
+            width: 90%;
+            max-width: 500px; 
+            height: 90vh;
+            max-height: 450px; 
+            position: relative;
+            background: linear-gradient(to bottom, #1e3a5f, #0d1a2f); 
+            border-radius: 20px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.7);
+            overflow: hidden;
+        }
+
+        /* -------------------
+           Sky Elements (Same)
+        ------------------- */
+        .stars {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .star {
+            /* ... (Twinkle animation CSS remains same) ... */
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            opacity: 0;
+            animation: twinkle linear infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0; transform: scale(0.5); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+
+        .moon {
+            position: absolute;
+            top: 15px;
+            right: 25px;
+            width: 60px;
+            height: 60px;
+            background-color: #fffacd; 
+            border-radius: 50%;
+            box-shadow: 0 0 25px rgba(255, 250, 205, 0.9);
+        }
+
+        /* -------------------
+           Secret Message (Fixed Position)
+        ------------------- */
+        .secret-message {
+            /* **KEY CHANGE:** Position fixed within card, and Z-index set high. */
+            position: absolute;
+            top: 50%; 
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%; 
+            text-align: center;
+            font-size: 2em; 
+            line-height: 1.3;
+            font-weight: bold;
+            color: #ffda6a; 
+            text-shadow: 2px 2px 7px rgba(0, 0, 0, 0.9), 0 0 15px #ffcc00; 
+            z-index: 10; /* Important: Higher than sand canvas */
+            opacity: 0; 
+            transition: opacity 1.5s ease-in-out;
+            pointer-events: none;
+        }
+
+        .secret-message.reveal {
+            opacity: 1;
+        }
+
+        /* -------------------
+           Sand Area & Prompt
+        ------------------- */
+        .sand-area {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 70%; /* Sand covers bottom 70% of the card, starting higher */
+        }
+
+        #sandCanvas {
+            position: absolute;
+            top: 0; /* Start from the top of the sand-area */
+            left: 0;
+            z-index: 15; /* Important: Higher than the message */
+            cursor: grab;
+        }
+
+        .message-prompt {
+            position: absolute;
+            top: 40%; /* Positioned above the actual sand area for visibility */
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            padding: 10px 20px;
+            font-size: 1.1em;
+            color: #ffe4b5; 
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 5px;
+            text-align: center;
+            transition: opacity 0.5s ease;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+
+        /* -------------------
+           Dust Particle Effect (Same)
+        ------------------- */
+        .dust-particle {
+            position: absolute;
+            background-color: rgba(255, 255, 255, 0.8); 
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            z-index: 100; 
+            animation: dust-fade-out 1s forwards cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+
+        @keyframes dust-fade-out {
+            0% { transform: scale(0); opacity: 0; }
+            30% { opacity: 1; transform: scale(1); }
+            100% { 
+                transform: translate(var(--x), var(--y)) scale(0.1); 
+                opacity: 0; 
+                filter: blur(1px);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="card-container">
+        <div class="stars"></div>
+        <div class="moon"></div>
+
+        <div class="secret-message" id="secretMessage">
+            Good Night, Baby! <br> I Love You ❤️
+        </div>
+
+        <div class="sand-area">
+            <canvas id="sandCanvas"></canvas>
+        </div>
+        
+        <div class="message-prompt">Wipe the **sand** to reveal a secret message!</div>
+    </div>
+
+    <script>
+        const cardContainer = document.querySelector('.card-container');
+        const sandCanvas = document.getElementById('sandCanvas');
+        const ctx = sandCanvas.getContext('2d');
+        const secretMessage = document.getElementById('secretMessage');
+        const promptMessage = document.querySelector('.message-prompt');
+        
+        let isDrawing = false;
+        let lastX = 0;
+        let lastY = 0;
+        
+        // BIGGER BRUSH AND LOWER THRESHOLD FOR EASY REVEAL
+        const brushSize = 90; 
+        const revealThreshold = 0.08; // Only 8% of the canvas needs to be cleared
+        let hasRevealed = false;
+
+        /* -------------------
+           Setup Functions
+        ------------------- */
+
+        function resizeCanvas() {
+            // Sand area is 70% of card height
+            sandCanvas.width = cardContainer.clientWidth;
+            sandCanvas.height = cardContainer.clientHeight * 0.7; 
+            drawSandOverlay();
+        }
+
+        function drawSandOverlay() {
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.clearRect(0, 0, sandCanvas.width, sandCanvas.height); 
+
+            // Create Sand Look
+            const sandGradient = ctx.createLinearGradient(0, 0, 0, sandCanvas.height);
+            sandGradient.addColorStop(0, '#d2b48c'); 
+            sandGradient.addColorStop(1, '#b8860b'); 
+            ctx.fillStyle = sandGradient;
+            ctx.fillRect(0, 0, sandCanvas.width, sandCanvas.height);
+
+            // Add slight dark overlay 
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'; 
+            ctx.fillRect(0, 0, sandCanvas.width, sandCanvas.height);
+            
+            // Set drawing mode to 'erase' the sand
+            ctx.globalCompositeOperation = 'destination-out';
+        }
+
+        function createStars() {
+            // (Star creation logic remains the same)
+            const starsContainer = document.querySelector('.stars');
+            const numStars = 70; 
+            for (let i = 0; i < numStars; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.width = star.style.height = `${Math.random() * 3 + 1}px`;
+                star.style.left = `${Math.random() * 100}%`;
+                star.style.top = `${Math.random() * 70}%`; 
+                star.style.animationDelay = `${Math.random() * 5}s`;
+                starsContainer.appendChild(star);
+            }
+        }
+
+        /* -------------------
+           Interaction Functions
+        ------------------- */
+
+        // Helper to get coordinates
+        function getCoords(e) {
+            const rect = sandCanvas.getBoundingClientRect();
+            const clientX = e.clientX || e.touches[0].clientX;
+            const clientY = e.clientY || e.touches[0].clientY;
+            
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            return { x, y, globalX: clientX, globalY: clientY };
+        }
+
+        // Function to Draw (Erase Sand) - Using lineTo for smooth dragging
+        function draw(x, y, globalX, globalY) {
+            if (!isDrawing) return;
+
+            ctx.lineWidth = brushSize;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(0, 0, 0, 1)'; // Any color works with destination-out
+
+            ctx.beginPath();
+            // Start from the last point, draw to the current point
+            ctx.moveTo(lastX, lastY); 
+            ctx.lineTo(x, y);
+            ctx.stroke();
+
+            // Update last position
+            lastX = x;
+            lastY = y;
+
+            // Spawn dust particles
+            if (Math.random() < 0.2) { 
+                 spawnDustParticle(globalX, globalY);
+            }
+
+            // Check if message needs to be revealed
+            if (!hasRevealed && calculateRevealedArea() > revealThreshold) {
+                secretMessage.classList.add('reveal');
+                promptMessage.style.opacity = '0'; 
+                hasRevealed = true;
+            }
+        }
+
+        // Calculate how much area is erased
+        function calculateRevealedArea() {
+            const imageData = ctx.getImageData(0, 0, sandCanvas.width, sandCanvas.height);
+            const data = imageData.data;
+            let transparentPixels = 0;
+            const totalPixels = sandCanvas.width * sandCanvas.height;
+
+            for (let i = 3; i < data.length; i += 4) { 
+                if (data[i] === 0) { 
+                    transparentPixels++;
+                }
+            }
+            return transparentPixels / totalPixels;
+        }
+
+        // Dust Particle Effect
+        function spawnDustParticle(x, y) {
+            const dust = document.createElement('div');
+            dust.className = 'dust-particle';
+            const size = Math.random() * 8 + 4; 
+            dust.style.width = `${size}px`;
+            dust.style.height = `${size}px`;
+            dust.style.left = `${x}px`;
+            dust.style.top = `${y}px`;
+            
+            dust.style.setProperty('--x', `${(Math.random() - 0.5) * 60}px`);
+            dust.style.setProperty('--y', `${(Math.random() - 1) * 60}px`);
+
+            cardContainer.appendChild(dust);
+
+            dust.addEventListener('animationend', () => {
+                dust.remove();
+            });
+        }
+
+
+        /* -------------------
+           Event Listeners 
+        ------------------- */
+
+        // Mouse Events
+        sandCanvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            const { x, y, globalX, globalY } = getCoords(e);
+            lastX = x;
+            lastY = y;
+            draw(x, y, globalX, globalY); 
+        });
+
+        sandCanvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            const { x, y, globalX, globalY } = getCoords(e);
+            draw(x, y, globalX, globalY);
+        });
+        
+        document.addEventListener('mouseup', () => isDrawing = false);
+        sandCanvas.addEventListener('mouseout', () => isDrawing = false); // Stop drawing if pointer leaves canvas
+
+        // Touch Events
+        sandCanvas.addEventListener('touchstart', (e) => {
+            e.preventDefault(); 
+            isDrawing = true;
+            const { x, y, globalX, globalY } = getCoords(e);
+            lastX = x;
+            lastY = y;
+            draw(x, y, globalX, globalY);
+        }, { passive: false });
+
+        sandCanvas.addEventListener('touchmove', (e) => {
+            e.preventDefault(); 
+            if (!isDrawing) return;
+            const { x, y, globalX, globalY } = getCoords(e);
+            draw(x, y, globalX, globalY);
+        }, { passive: false });
+
+        sandCanvas.addEventListener('touchend', () => isDrawing = false);
+        sandCanvas.addEventListener('touchcancel', () => isDrawing = false);
+
+        
+        // Initial setup calls
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas(); 
+        createStars();
+    </script>
+</body>
+</html>
